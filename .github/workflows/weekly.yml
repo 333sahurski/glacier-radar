@@ -1,0 +1,15 @@
+name: weekly
+on:
+  schedule: [{ cron: "0 16 * * 0" }]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  weekly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: data, path: data }
+      - run: python3 cloud.py weekly
+        env: { TG_TOKEN: "${{ secrets.TG_TOKEN }}", TG_CHAT: "${{ secrets.TG_CHAT }}" }

@@ -1,0 +1,15 @@
+name: digest
+on:
+  schedule: [{ cron: "0 8 * * *" }]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: data, path: data }
+      - run: python3 cloud.py digest
+        env: { TG_TOKEN: "${{ secrets.TG_TOKEN }}", TG_CHAT: "${{ secrets.TG_CHAT }}" }

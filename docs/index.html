@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ледник">
+<title>Melt a Glacier — радар</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root { color-scheme: dark; --bg:#11141a; --card:#1b2029; --mute:#8b93a3; --acc:#4ea1ff; --ok:#3ecf8e; --bad:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.4 system-ui, -apple-system, sans-serif; background:var(--bg); color:#e8ebf0; padding:16px; max-width:1100px; margin:auto; }
+  h1 { font-size:20px; margin:0 0 12px; } h2 { font-size:16px; margin:24px 0 8px; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; }
+  .card { background:var(--card); border-radius:14px; padding:14px; }
+  .big { font-size:30px; font-weight:700; } .mute { color:var(--mute); font-size:13px; }
+  .tabs button { background:var(--card); color:inherit; border:0; border-radius:10px; padding:10px 14px; margin:0 6px 8px 0; font:inherit; min-height:44px; }
+  .tabs button.on { background:var(--acc); color:#000; }
+  table { width:100%; border-collapse:collapse; } td { padding:6px 4px; border-bottom:1px solid #262c37; vertical-align:top; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; } a { color:var(--acc); text-decoration:none; }
+  .up { color:var(--ok); } .bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<h1>🧊 Melt a Glacier <span class="mute" id="upd"></span></h1>
+<div class="row" id="cards"></div>
+
+<h2>Онлайн</h2>
+<div class="tabs" id="range"></div>
+<div class="card"><canvas id="chart" height="110"></canvas></div>
+
+<h2>📅 Ближайшие поводы для ивентов</h2>
+<div class="card"><table id="cal"></table></div>
+
+<h2>🚀 Взлёты: рост в 3 раза за 3 дня или новые в чартах</h2>
+<div class="card"><table id="spikes"></table></div>
+
+<h2>Чарты Roblox</h2>
+<div class="tabs" id="sorts"></div>
+<div class="row">
+  <div class="card" style="grid-column:span 2"><table id="top"></table></div>
+  <div class="card"><b>Жанры в Top Playing</b><canvas id="genres" height="260"></canvas></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => n == null ? '—' : n.toLocaleString('ru-RU');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// данные лежат в ветке data того же репозитория; для проверки можно открыть ?base=URL/
+const q = new URLSearchParams(location.search);
+const BASE = q.get('base') || `https://raw.githubusercontent.com/${location.hostname.split('.')[0]}/${location.pathname.split('/')[1]}/data/`;
+const link = (uid, name) => `<a href="https://www.roblox.com/games/start?universeId=${uid}" target="_blank" rel="noopener">${esc(name)}</a>`;
+let chart, gchart, hours = 24, stats = [], latest = {}, sort = 'top-trending';
+
+function tabs(el, items, cur, onPick) {
+  el.innerHTML = items.map(([v, t]) => `<button class="${v == cur ? 'on' : ''}" data-v="${v}">${t}</button>`).join('');
+  el.onclick = e => { const v = e.target.dataset.v; if (v) onPick(v); };
+}
+
+function drawStats() {
+  const g = latest.game; if (!g) { $('cards').innerHTML = '<div class="card mute">Данных пока нет</div>'; return; }
+  const since = Date.now() / 1000 - hours * 3600, rows = stats.filter(r => r[0] > since);
+  const peak = Math.max(0, ...rows.map(r => r[1])), dv = rows.length ? g.visits - rows[0][2] : 0, votes = g.up + g.down;
+  const like = votes ? Math.round(100 * g.up / votes) : null;
+  $('cards').innerHTML = `<div class="card"><div class="mute">Онлайн сейчас</div><div class="big">${fmt(g.playing)}</div><div class="mute">пик ${fmt(peak)} · рекорд ${fmt(latest.record)}</div></div>
+    <div class="card"><div class="mute">Визиты</div><div class="big">${fmt(g.visits)}</div><div class="mute"><span class="up">+${fmt(dv)}</span> за период</div></div>
+    <div class="card"><div class="mute">Рейтинг</div><div class="big ${like != null && like < 80 ? 'bad' : ''}">${like ?? '—'}%</div><div class="mute">👍 ${fmt(g.up)} · 👎 ${fmt(g.down)} · ⭐ ${fmt(g.favorites)}</div></div>`;
+  chart?.destroy();
+  chart = new Chart($('chart'), { type: 'line', data: { datasets: [{ label: 'Онлайн', data: rows.map(r => ({ x: r[0] * 1000, y: r[1] })), borderColor: '#4ea1ff', pointRadius: 0, tension: .3 }] },
+    options: { scales: { x: { type: 'linear', ticks: { callback: v => new Date(v).toLocaleString('ru-RU', hours > 48 ? { day: 'numeric', month: 'short' } : { hour: '2-digit', minute: '2-digit' }) } }, y: { beginAtZero: true, ticks: { precision: 0 } } }, plugins: { legend: { display: false } } } });
+  tabs($('range'), [[24, '24 ч'], [168, '7 дней'], [720, '30 дней']], hours, v => { hours = +v; drawStats(); });
+}
+
+function drawTop() {
+  tabs($('sorts'), [['top-trending', 'Trending'], ['up-and-coming', 'Up-and-Coming'], ['top-playing-now', 'Top Playing']], sort, v => { sort = v; drawTop(); });
+  $('top').innerHTML = ((latest.trends || {})[sort] || []).map(([rk, uid, name, p, g]) =>
+    `<tr><td class="mute">${rk}</td><td>${link(uid, name)}<div class="mute">${esc(g)}</div></td><td class="n">${fmt(p)}</td></tr>`).join('');
+  const gen = {};
+  for (const [, , , p, g] of (latest.trends || {})['top-playing-now'] || []) gen[g || '—'] = (gen[g || '—'] || 0) + p;
+  const top = Object.entries(gen).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  gchart?.destroy();
+  gchart = new Chart($('genres'), { type: 'bar', data: { labels: top.map(x => x[0]), datasets: [{ data: top.map(x => x[1]), backgroundColor: '#4ea1ff' }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
+}
+
+function upcoming(events) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return events.map(e => {
+    let when;
+    if (e.date.length === 5) { const [m, d] = e.date.split('-').map(Number); when = new Date(today.getFullYear(), m - 1, d); if (when < today) when.setFullYear(when.getFullYear() + 1); }
+    else when = new Date(e.date + 'T00:00:00');
+    return { left: Math.round((when - today) / 864e5), e };
+  }).filter(x => x.left >= 0 && x.left <= (x.e.lead || 14)).sort((a, b) => a.left - b.left);
+}
+
+async function load() {
+  try {
+    const [l, s, c] = await Promise.all([fetch(BASE + 'latest.json').then(r => r.json()), fetch(BASE + 'stats.jsonl').then(r => r.text()), fetch('calendar.json').then(r => r.json())]);
+    latest = l; stats = s.split('\n').filter(Boolean).map(x => JSON.parse(x));
+    $('upd').textContent = '· обновлено ' + new Date(l.ts * 1000).toLocaleString('ru-RU');
+    drawStats(); drawTop();
+    $('spikes').innerHTML = (l.spikes || []).length ? l.spikes.map(([uid, name, p, old]) => `<tr><td>${link(uid, name)}</td><td class="n up">${fmt(p)}</td><td class="n mute">${old ? 'было ' + fmt(old) : 'новая'}</td></tr>`).join('')
+      : '<tr><td class="mute">Пока нет: нужно не меньше 2 суток истории чартов.</td></tr>';
+    const ev = upcoming(c);
+    $('cal').innerHTML = ev.length ? ev.map(({ left, e }) => `<tr><td class="n">${left ? 'через ' + left + ' дн.' : 'сегодня'}</td><td><b>${esc(e.name)}</b><div class="mute">${esc(e.hint || '')}</div></td></tr>`).join('') : '<tr><td class="mute">Ближайшие 2–3 недели без поводов.</td></tr>';
+  } catch (e) { $('cards').innerHTML = '<div class="card bad">Не удалось загрузить данные: ' + esc(e.message) + '</div>'; }
+}
+load(); setInterval(load, 300000);
+</script>
+</body>
+</html>
