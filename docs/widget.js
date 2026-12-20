@@ -1,5 +1,5 @@
-// Scriptable (iPad/iPhone): виджет с онлайном Melt a Glacier. Вставить в новый скрипт, добавить виджет Scriptable на экран «Домой».
-const BASE = "https://raw.githubusercontent.com/__USER__/__REPO__/data/";
+﻿// Scriptable (iPad/iPhone): виджет с онлайном Melt a Glacier. Вставить в новый скрипт, добавить виджет Scriptable на экран «Домой».
+const BASE = "https://raw.githubusercontent.com/333sahurski/glacier-radar/data/";
 const d = await new Request(BASE + "latest.json").loadJSON();
 const g = d.game, votes = g.up + g.down, like = votes ? Math.round(100 * g.up / votes) + "%" : "—";
 const w = new ListWidget();
